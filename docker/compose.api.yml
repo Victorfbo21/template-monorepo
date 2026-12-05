@@ -1,0 +1,42 @@
+# API e migrations, apontando para um SQL Server externo. Funciona sozinho ou via ../compose.yml.
+name: template-monorepo
+
+x-api: &api
+  image: ${API_IMAGE:-template-monorepo-api}:${API_TAG:-latest}
+  # Declarado nos dois serviços para o `migrate` não tentar baixar uma imagem ainda não construída.
+  build:
+    context: ..
+    dockerfile: apps/api/Dockerfile
+  environment:
+    NODE_ENV: production
+    DB_HOST: ${DB_HOST:?Defina DB_HOST}
+    DB_PORT: ${DB_PORT:-1433}
+    DB_USER: ${DB_USER:?Defina DB_USER}
+    DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD}
+    DB_NAME: ${DB_NAME:?Defina DB_NAME}
+    DB_ENCRYPT: ${DB_ENCRYPT:-true}
+    DB_TRUST_SERVER_CERTIFICATE: ${DB_TRUST_SERVER_CERTIFICATE:-false}
+    DB_POOL_MAX: ${DB_POOL_MAX:-10}
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    CORS_ORIGIN: ${CORS_ORIGIN:-}
+    DOCS_ENABLED: ${DOCS_ENABLED:-true}
+  extra_hosts:
+    - host.docker.internal:host-gateway
+
+services:
+  # Roda uma vez antes da API. Se falhar, a API nova não sobe.
+  migrate:
+    <<: *api
+    command: ['node', 'dist/database/migrate.js', 'latest']
+    healthcheck:
+      disable: true
+    restart: 'no'
+
+  api:
+    <<: *api
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - '${API_PORT:-3333}:3333'
+    restart: unless-stopped

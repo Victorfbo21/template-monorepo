@@ -1,0 +1,41 @@
+# SQL Server para desenvolvimento. Use `pnpm db:up`, que lê as credenciais de apps/api/.env.
+name: template-monorepo-dev
+
+x-mssql-image: &mssql-image mcr.microsoft.com/mssql/server:${MSSQL_TAG:-2022-latest}
+
+services:
+  db:
+    image: *mssql-image
+    environment:
+      ACCEPT_EULA: 'Y'
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${DB_PASSWORD:-Dev_password123!}
+    ports:
+      - '127.0.0.1:${DB_PORT:-1433}:1433'
+    volumes:
+      - mssql-data:/var/opt/mssql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -C -b -Q "SELECT 1"
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+
+  # Cria o banco da aplicação, já que a imagem do SQL Server não faz isso.
+  db-init:
+    image: *mssql-image
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SQLCMDPASSWORD: ${DB_PASSWORD:-Dev_password123!}
+      DB_NAME: ${DB_NAME:-template_monorepo}
+    entrypoint:
+      - /bin/bash
+      - -c
+      - /opt/mssql-tools18/bin/sqlcmd -S db -U sa -C -b -Q "IF DB_ID(N'$$DB_NAME') IS NULL CREATE DATABASE [$$DB_NAME]"
+
+volumes:
+  mssql-data:

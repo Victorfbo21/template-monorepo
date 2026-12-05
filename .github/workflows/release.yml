@@ -1,0 +1,109 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  affected:
+    name: Apps afetados
+    needs: ci
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.detect.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - id: detect
+        env:
+          BEFORE: ${{ github.event.before }}
+          TURBO_TELEMETRY_DISABLED: '1'
+        run: |
+          # No primeiro push, ou após um force push, não há base confiável: publica tudo.
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            packages=$(TURBO_SCM_BASE="$BEFORE" pnpm exec turbo ls --affected --output=json)
+            apps=$(jq -c '[.packages.items[].path | select(startswith("apps/")) | ltrimstr("apps/")]' <<<"$packages")
+          else
+            apps='["api","web"]'
+          fi
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
+
+  publish-edge:
+    needs: affected
+    if: needs.affected.outputs.apps != '[]'
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.affected.outputs.apps) }}
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      app: ${{ matrix.app }}
+      tags: |
+        type=raw,value=edge
+        type=sha,prefix=sha-
+
+  release-please:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      api_released: ${{ steps.release.outputs['apps/api--release_created'] }}
+      api_version: ${{ steps.release.outputs['apps/api--version'] }}
+      web_released: ${{ steps.release.outputs['apps/web--release_created'] }}
+      web_version: ${{ steps.release.outputs['apps/web--version'] }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # A publicação fica neste workflow porque tags criadas com o GITHUB_TOKEN não disparam outros.
+  publish-api:
+    needs: release-please
+    if: needs.release-please.outputs.api_released == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      app: api
+      tags: |
+        type=raw,value=${{ needs.release-please.outputs.api_version }}
+        type=raw,value=latest
+
+  publish-web:
+    needs: release-please
+    if: needs.release-please.outputs.web_released == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      app: web
+      tags: |
+        type=raw,value=${{ needs.release-please.outputs.web_version }}
+        type=raw,value=latest

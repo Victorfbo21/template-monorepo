@@ -1,0 +1,13 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Pacotes autorizados a executar scripts de instalação.
+onlyBuiltDependencies:
+  - esbuild
+  - sharp
+  - unrs-resolver
+
+# Telemetria trazida pelo swagger-ui-dist.
+ignoredBuiltDependencies:
+  - '@scarf/scarf'

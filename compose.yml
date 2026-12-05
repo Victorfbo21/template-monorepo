@@ -1,0 +1,6 @@
+# Deploy conjunto: web, API e migrations. O SQL Server é sempre externo (ver .env.example).
+name: template-monorepo
+
+include:
+  - docker/compose.api.yml
+  - docker/compose.web.yml

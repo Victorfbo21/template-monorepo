@@ -1,0 +1,16 @@
+# Somente o web. Funciona sozinho ou via ../compose.yml.
+name: template-monorepo
+
+services:
+  web:
+    image: ${WEB_IMAGE:-template-monorepo-web}:${WEB_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_URL: ${API_URL:-http://api:3333}
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports:
+      - '${WEB_PORT:-3000}:3000'
+    restart: unless-stopped

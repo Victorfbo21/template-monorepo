@@ -1,0 +1,38 @@
+{
+  "name": "template-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint && eslint scripts",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:integration": "turbo run test:integration",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "env:setup": "node scripts/setup-env.mjs",
+    "db:up": "pnpm env:setup && docker compose --env-file apps/api/.env -f docker/compose.dev.yml up -d --wait db && docker compose --env-file apps/api/.env -f docker/compose.dev.yml run --rm db-init",
+    "db:down": "docker compose -f docker/compose.dev.yml down",
+    "db:migrate": "pnpm --filter ./apps/api db:migrate",
+    "db:rollback": "pnpm --filter ./apps/api db:rollback",
+    "db:seed": "pnpm --filter ./apps/api db:seed",
+    "docker:build": "docker compose build",
+    "init-project": "node scripts/init-project.mjs",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@repo/eslint-config": "workspace:*",
+    "eslint": "^9.39.5",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
+    "prettier": "^3.10.2",
+    "turbo": "^2.11.13"
+  }
+}
